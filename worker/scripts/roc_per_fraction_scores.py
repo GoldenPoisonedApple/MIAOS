@@ -12,48 +12,22 @@ scores.json から適用率ごとの ROC を再計算し、TPR@1%FPR と AUC を
 """
 
 import argparse
-import json
-import os
-
-import numpy as np
 
 import src.core.config as cfg
 import src.utils.minio_utils as minio_utils
-from src.attacks.analysis.attack_score_distribution import TargetScoreEntry
+from src.attacks.analysis.attack_score_distribution import SCORES_JSON_NAME, load_scores_json
 from src.attacks.analysis.fraction_sensitivity import (
 	compute_roc_per_fraction,
 	per_fraction_metrics,
 )
 
-SCORES_JSON_NAME = "scores.json"
-
-
-def _scores_json_path(model_dir: str) -> str:
-	return os.path.join(model_dir, cfg.ATTACK_SCORE_DISTRIBUTION_DIR, SCORES_JSON_NAME)
-
 
 def resolve_scores_json(experiment_id: int) -> str:
 	"""ローカルキャッシュの scores.json のパスを返す。無ければ MinIO からダウンロードする。"""
-	local_dir = os.path.join(cfg.LOCAL_CACHE_DIR, minio_utils.RESULTS_PREFIX, str(experiment_id))
-	path = _scores_json_path(local_dir)
-	if os.path.isfile(path):
-		return path
-	path = _scores_json_path(minio_utils.download_model_dir(experiment_id))
-	if not os.path.isfile(path):
-		raise FileNotFoundError(f"scores.json not found for experiment {experiment_id}: {path}")
-	return path
-
-
-def load_target_scores(path: str) -> list[TargetScoreEntry]:
-	"""1 ターゲットモデル分の適用率と K 枚分の画像ごとのスコアを読み込む。"""
-	with open(path, encoding="utf-8") as f:
-		payload = json.load(f)
-	return [
-		TargetScoreEntry(
-			entry["fraction"], entry["score"], np.asarray(entry["scores"], dtype=np.float64)
-		)
-		for entry in payload["entries"]
-	]
+	# scores.json だけを取得する（results/{experiment_id}/ 配下のモデル重みは取得しない）
+	return minio_utils.download_result_file(
+		experiment_id, f"{cfg.ATTACK_SCORE_DISTRIBUTION_DIR}/{SCORES_JSON_NAME}"
+	)
 
 
 def _format(value) -> str:
@@ -73,7 +47,7 @@ def main() -> None:
 	parser.add_argument("experiment_id", type=int, help="実験 ID")
 	args = parser.parse_args()
 
-	result = compute_roc_per_fraction(load_target_scores(resolve_scores_json(args.experiment_id)))
+	result = compute_roc_per_fraction(load_scores_json(resolve_scores_json(args.experiment_id)))
 	if result is None:
 		raise SystemExit("per-fraction ROC is unavailable (K<2, or IN / OUT targets missing)")
 

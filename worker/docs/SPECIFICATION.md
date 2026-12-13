@@ -594,6 +594,8 @@ metrics には ROC 指標・`attack_score` / `attack_fraction` に加えて、`t
 - 総合スコア: $\sum_i w_i (v_i - v_{chance}) / ((v_{max} - v_{chance}) \sum_i w_i)$。$v_{chance}$ は AUC で 0.5、TPR@1%FPR で 0.01、$v_{max}=1$。重み $w_i$ は $\ln f$ 軸上の台形則（内点は $(\ln f_{i-1} - \ln f_{i+1})/2$、両端は片側の半区間）。$v_{chance}$ を下回る点は負のまま加算する。
 - 限界検出適用割合: 適用率の高い側から下げていき、初めて値が閾値を下回る（`v < 閾値`）区間で、$\ln f$ 軸上の線形補間により閾値との交点の適用率を求める。最大の適用率で既に閾値未満なら `null`、最後まで閾値以上なら最小の適用率（外挿しない）。
 - `scripts/roc_per_fraction_scores.py` は既存実験の `scores.json` から同じ値を再計算して表示する。
+- `src/maintenance/backfill_per_fraction_metrics.py` は、`per_fraction_*` 導入前の既存実験に同じ値を追記するバックフィル（一度だけ手動実行）。対象は `files` に `roc_curve_all_scores_per_fraction.png` を持つ `SUCCEEDED` の実験のうち `per_fraction_fraction` を持たないもの。MinIO から `attack_score_distribution/scores.json` だけを取得（`minio_utils.download_result_file`）して再計算し、`metrics_payload.other_metrics_dict` で JSON 化したうえで `PATCH /api/experiments/{id}/other_metrics`（追記専用。既存キーとの重複は 409）で追記する。既に持つ実験はスキップするため再実行しても冪等。失敗した実験があれば終了コード 1。
+  - 実行（本番 worker ホストの `worker/` で）: `docker compose -f compose.base.yaml -f compose.deploy.yaml exec ito_research uv run --frozen python -m src.maintenance.backfill_per_fraction_metrics`（`--dry-run` で送信せず算出値のみ表示）
 
 スコアラーの diagnostics:
 
@@ -955,7 +957,7 @@ flowchart LR
 
 画像ごとのスコア（24 × K）は値が多いため metrics には載せず、`attack_score_distribution/scores.json` にのみ出力する。
 
-`_json_safe_metric_value` で numpy スカラー・配列を JSON 直列化可能な型に変換してから送る。トップレベル取得には `metrics.get(...)` を使用し、一部キーが欠けていても KeyError にならない。
+キーの振り分け（`TOP_LEVEL_METRIC_KEYS`）と JSON 化は `src/workers/metrics_payload.py` の `other_metrics_dict` が担い、`build_other_metrics` と既存実験へのバックフィル（`src/maintenance/`）で共有する。`_json_safe_metric_value` で numpy スカラー・配列を JSON 直列化可能な型に変換してから送る。トップレベル取得には `metrics.get(...)` を使用し、一部キーが欠けていても KeyError にならない。
 
 `run_experiment` 中に例外が発生した場合は `status=FAILED`・`error_message=str(e)` で反映する。claim / reflect が 409 を返した場合はスキップ（冪等）、404 はログのみで終了する。
 

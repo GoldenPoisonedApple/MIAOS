@@ -116,11 +116,13 @@ PostgreSQL の `experiments` テーブルに対応する主要エンティティ
 | ---- | -------------- | ------------ |
 | 処理取得（claim） | `WAITING` → `RUNNING` | `can_claim()` |
 | 結果反映（complete） | `RUNNING` → `SUCCEEDED` または `FAILED` | `can_complete_to()` |
+| メトリクス追記（append_other_metrics） | `SUCCEEDED` のまま（遷移なし） | `can_append_metrics()` |
 
 ドメインメソッド:
 
 - `Model::claim()` — ワーカーによる処理取得報告。`WAITING` 以外の場合は `ServerError::Conflict`
 - `Model::complete()` — ワーカーによる結果反映。`RUNNING` 以外、または終了ステータスが `SUCCEEDED`/`FAILED` 以外の場合は `ServerError::Conflict`
+- `Model::append_other_metrics()` — 完了済み実験の `other_metrics` へのメトリクス追記（既存実験への新指標のバックフィル用）。`SUCCEEDED` 以外、または既存キーと 1 つでも重複する場合は何も反映せず `ServerError::Conflict`（既存の結果は書き換えない）。`other_metrics` が未設定・非オブジェクトの場合は空オブジェクトとして扱う
 
 ### Task（タスク）
 
@@ -147,7 +149,7 @@ Celery タスク定義は `infrastructure::run_attack`（`#[celery::task(name = 
 | ---------- | ---- |
 | `400 Bad Request` | 無効なファイルキー（`..` を含む等）、フィルタ ID・画像のバリデーションエラー、multipart 不正 |
 | `404 Not Found` | 実験・タスク・オブジェクト・フィルタが存在しない |
-| `409 Conflict` | 実験ステータスの不正遷移（二重 claim、未 claim での結果反映等）、フィルタ ID の重複登録 |
+| `409 Conflict` | 実験ステータスの不正遷移（二重 claim、未 claim での結果反映等）、メトリクス追記の拒否（`SUCCEEDED` 以外・既存キーとの重複）、フィルタ ID の重複登録 |
 | `500 Internal Server Error` | DB / Redis / Celery / S3 等の内部エラー |
 
 ### MinIO オブジェクトレイアウト
@@ -169,6 +171,7 @@ Celery タスク定義は `infrastructure::run_attack`（`#[celery::task(name = 
 | `POST` | `/api/experiments` | 新しい実験を作成し、Celery に非同期タスクをエンキュー | `500` |
 | `PUT` | `/api/experiments` | ワーカーが実験結果や `files` 等を反映（完了／失敗の報告） | `404`, `409`, `500` |
 | `PUT` | `/api/experiments/claim` | ワーカーが待機中の実験を取得し、`RUNNING` へ遷移 | `404`, `409`, `500` |
+| `PATCH` | `/api/experiments/{id}/other_metrics` | `SUCCEEDED` の実験の `other_metrics` にメトリクスを追記（ボディ: `other_metrics`。既存キーとの重複は不可） | `404`, `409`, `500` |
 | `DELETE` | `/api/experiments/{id}` | 指定 ID の実験を削除（関連 Celery タスクも削除） | `404`, `500` |
 | `GET` | `/api/tasks` | Redis キュー上のタスク一覧を取得 | `500` |
 | `DELETE` | `/api/tasks/{id}` | 指定 UUID のタスクをキューから削除（キャンセル） | `404`, `500` |

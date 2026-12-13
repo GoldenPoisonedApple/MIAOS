@@ -34,6 +34,8 @@ HIST_BINS = 40
 FACET_NCOLS = 4
 # log_odds スケールで横軸範囲に付ける余白（データ範囲に対する比率）
 LOG_ODDS_AXIS_MARGIN_RATIO = 0.05
+# 生データの保存先ファイル名
+SCORES_JSON_NAME = "scores.json"
 
 
 @dataclass(frozen=True)
@@ -316,6 +318,21 @@ def save_scores_json(
 		json.dump(payload, f, indent=2, ensure_ascii=False)
 
 
+def load_scores_json(path: str | Path) -> list[TargetScoreEntry]:
+	"""
+	1 ターゲットモデル分の適用率と K 枚分の画像ごとのスコアを読み込む。
+	save_scores_json が保存した scores.json の全ターゲット分を返す。
+	"""
+	with open(path, encoding="utf-8") as f:
+		payload = json.load(f)
+	return [
+		TargetScoreEntry(
+			entry["fraction"], entry["score"], np.asarray(entry["scores"], dtype=np.float64)
+		)
+		for entry in payload["entries"]
+	]
+
+
 def analyze_attack_score_distribution(
 	entries: list[TargetScoreEntry],
 	output_dir: str | Path,
@@ -332,7 +349,7 @@ def analyze_attack_score_distribution(
 	model_dir = Path(output_dir)
 	model_dir.mkdir(parents=True, exist_ok=True)
 
-	scores_path = model_dir / "scores.json"
+	scores_path = model_dir / SCORES_JSON_NAME
 	save_scores_json(entries, scores_path, scale)
 
 	if entries and min(e.scores.size for e in entries) >= 2:

@@ -1,5 +1,6 @@
 use crate::dto::experiment::{
-  ClaimExperimentRequest, CreateExperimentRequest, ExperimentPageResponse, UpdateResultsRequest,
+  AppendOtherMetricsRequest, ClaimExperimentRequest, CreateExperimentRequest,
+  ExperimentPageResponse, UpdateResultsRequest,
 };
 
 /// 実験一覧の 1 ページあたり件数（最大 100、仕様どおりクランプ）
@@ -93,6 +94,23 @@ impl<E: ExperimentRepositoryTrait, T: TaskRepositoryTrait> ExperimentService<E, 
       .await?;
     // 結果反映
     model.complete(request, OffsetDateTime::now_utc())?;
+    // 更新
+    self.experiment_repository.update(model).await
+  }
+
+  /// その他のメトリクスの追記
+  /// * id: i64 - 追記する実験のID
+  /// * request: AppendOtherMetricsRequest - メトリクスの追記リクエスト
+  /// * 戻り値: Result<Model, ServerError> - メトリクスの追記結果
+  pub async fn append_other_metrics(
+    &self,
+    id: i64,
+    request: AppendOtherMetricsRequest,
+  ) -> Result<Model, ServerError> {
+    // 更新対象取得
+    let mut model = self.experiment_repository.find_by_id(id).await?;
+    // 追記
+    model.append_other_metrics(request.other_metrics)?;
     // 更新
     self.experiment_repository.update(model).await
   }
@@ -376,6 +394,68 @@ mod tests {
     // Assert
     assert_eq!(result.status, ExperimentStatus::Failed); // 失敗となっていること
     assert_eq!(result.error_message, Some("test_error".to_string())); // エラーメッセージがセットされていること
+  }
+
+  /// その他のメトリクスの追記テスト
+  #[sqlx::test]
+  async fn test_append_other_metrics(pool: sqlx::PgPool) {
+    // Arrange
+    let service = setup_with_mock_task_repository(pool).await;
+    let experiment = service
+      .experiment_repository
+      .create(create_experiment_request_factory("test_experiment"))
+      .await
+      .unwrap(); // 実験を作成
+    let request = ClaimExperimentRequest {
+      id: experiment.id,
+      worker_name: "test_worker".to_string(),
+    };
+    service.claim_experiment(request).await.unwrap(); // 処理取得の報告
+    let mut request = update_experiment_request_factory(experiment.id, ExperimentStatus::Succeeded);
+    request.other_metrics = serde_json::json!({"attack_score": [0.1]});
+    service.reflect_experiment_results(request).await.unwrap(); // 結果反映
+    let request = AppendOtherMetricsRequest {
+      other_metrics: serde_json::json!({"per_fraction_auc": [0.9]})
+        .as_object()
+        .cloned()
+        .unwrap(),
+    };
+    // Act
+    let result = service
+      .append_other_metrics(experiment.id, request)
+      .await
+      .unwrap();
+    // Assert
+    let expected = serde_json::json!({"attack_score": [0.1], "per_fraction_auc": [0.9]});
+    assert_eq!(result.other_metrics, Some(expected.clone())); // 既存を保ったまま追記されている事
+    let stored = service
+      .experiment_repository
+      .find_by_id(experiment.id)
+      .await
+      .unwrap();
+    assert_eq!(stored.other_metrics, Some(expected)); // DBに保存されている事
+  }
+
+  /// その他のメトリクスの追記: 結果が確定していない実験は追記できない
+  #[sqlx::test]
+  async fn test_append_other_metrics_not_succeeded(pool: sqlx::PgPool) {
+    // Arrange
+    let service = setup_with_mock_task_repository(pool).await;
+    let experiment = service
+      .experiment_repository
+      .create(create_experiment_request_factory("test_experiment"))
+      .await
+      .unwrap(); // 実験を作成
+    let request = AppendOtherMetricsRequest {
+      other_metrics: serde_json::json!({"per_fraction_auc": [0.9]})
+        .as_object()
+        .cloned()
+        .unwrap(),
+    };
+    // Act
+    let result = service.append_other_metrics(experiment.id, request).await;
+    // Assert
+    assert!(matches!(result.unwrap_err(), ServerError::Conflict(_)));
   }
 
   /// 処理取得の報告テスト

@@ -1,5 +1,9 @@
 """Contains all the data models used in inputs/outputs"""
 
+from .append_other_metrics_request import AppendOtherMetricsRequest
+from .append_other_metrics_request_other_metrics import (
+    AppendOtherMetricsRequestOtherMetrics,
+)
 from .claim_experiment_request import ClaimExperimentRequest
 from .create_experiment_request import CreateExperimentRequest
 from .create_experiment_request_hyperparameters import (
@@ -25,6 +29,8 @@ from .watermark_config import WatermarkConfig
 from .watermark_config_apply import WatermarkConfigApply
 
 __all__ = (
+    "AppendOtherMetricsRequest",
+    "AppendOtherMetricsRequestOtherMetrics",
     "ClaimExperimentRequest",
     "CreateExperimentRequest",
     "CreateExperimentRequestHyperparameters",
