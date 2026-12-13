@@ -550,7 +550,7 @@ flowchart LR
    - `attack_score`: `value`（スコアラーが K 枚分を集約したスコア。長さ 24 のリスト）
    - `attack_scores_vars`: `per_image` の標本分散（K=1 のときは 0.0）
    - `attack_fraction`: `LF_MIA_TARGET_FRACTIONS` の対応値（装飾適用率。評価時に fraction>0 を IN とみなす）
-5. `per_image` を `attack_score_distribution/` に出力し（下記）、全ターゲットの `per_image` を展開した ROC（各値にそのターゲットのラベルを付与）を `roc_curve_all_scores.png` と `all_scores_*` metrics に出力する。K>=2 のときは IN の適用率ごとの ROC（陰性は全 OUT ターゲット）を `roc_curve_all_scores_per_fraction.png` に出力する。
+5. `per_image` を `attack_score_distribution/` に出力し（下記）、全ターゲットの `per_image` を展開した ROC（各値にそのターゲットのラベルを付与）を `roc_curve_all_scores.png` と `all_scores_*` metrics に出力する。K>=2 のときは IN の適用率ごとの ROC（陰性は全 OUT ターゲット）を `roc_curve_all_scores_per_fraction.png` に、その指標と適用率感度の評価を `per_fraction_*` metrics に出力する（下記）。
 6. `_output_target_attack_sign_analysis` で 24 体のターゲットそれぞれに `get_attack_watermark_dataloader` の透かし 1 枚を再入力し、softmax 確率を `target_attacksign_output/` に保存する（下記）。LF_MIA 系全手法で同一。続けて `_run_target_probe_violin_analysis` で、手順 4 のターゲット特徴のクラス別バイオリン図を同じディレクトリに出力する（K>=2 のみ。下記）。
 7. `attack()` 最末尾で `_run_shadow_pair_effect_analysis` を呼び、シャドー IN/OUT ペアのクラス別装飾効果量を `shadow_pair_effect/` に出力する（下記）。続けて `_run_shadow_pair_violin_analysis` でプローブ特徴のクラス別バイオリン図を同じディレクトリに出力する（下記）。いずれも攻撃スコアには影響しない。
 
@@ -574,12 +574,26 @@ Phase 5 の `comprehensive_evaluate` は `attack_score` と「fraction>0 を IN�
 | `svm_decision_analysis/` | （`svm` / `flat_svm` のみ）`pca_scatter.png`、`decision_histogram.png`、`summary.json`（学習済みモデルの可視化。`HYPERPARAMETERS.md` 参照） |
 | `roc_curve.png` | ターゲット単位（`attack_score`）の ROC |
 | `roc_curve_all_scores.png` | 画像ごとのスコア（`per_image`）全体の ROC |
-| `roc_curve_all_scores_per_fraction.png` | （K>=2 のみ）IN ターゲットの適用率ごとの ROC を 4 列（12 段階で 3×4）にまとめた図。陽性はその適用率のターゲットの K 枚分、陰性は fraction=0 の全ターゲットの K 枚分（全パネル共通）。各パネルに AUC と TPR@1%FPR を表記（metrics には出さない） |
+| `roc_curve_all_scores_per_fraction.png` | （K>=2 のみ）IN ターゲットの適用率ごとの ROC を 4 列（12 段階で 3×4）にまとめた図。陽性はその適用率のターゲットの K 枚分、陰性は fraction=0 の全ターゲットの K 枚分（全パネル共通）。各パネルに AUC と TPR@1%FPR を表記（同じ値を `per_fraction_*` metrics にも出す） |
 | `attack_score_distribution/` | `scores.json`（全ターゲット）。K>=2 のときのみ `histogram_overlay.png` / `histogram_facet.png` / `violin.png` |
 | `target_attacksign_output/` | ターゲットモデルへの攻撃透かし入力時のクラス別確率棒グラフ + `summary.json`。K>=2 ではターゲットのプローブ特徴バイオリン図（`probe_fraction_*_violin.png`、13 枚）も含む |
 | `shadow_pair_effect/` | シャドー IN/OUT ペア効果量解析（PNG 4 枚 + `summary.json`）とクラス別バイオリン図（`*_violin.png`。`LF_MIA` / `LF_Mult_MIA` は 3 枚、`LF_Mult_Diff_MIA` は 7 枚）。下記 |
 
-metrics には ROC 指標・`attack_score` / `attack_fraction` に加えて、`target_train_accs` / `target_test_accs` / `target_acc_gaps`、`shadow_train_accs` / `shadow_test_accs` / `shadow_acc_gaps`、`membership_scorer` / `membership_score_scale`、`shadow_fraction_sweep` / `shadow_in_fractions`（IN シャドーごとの装飾適用率）、スコアラーの diagnostics、`attack_scores_vars`、`all_scores_auc` / `all_scores_tpr_at_*_fpr` / `all_scores_threshold_at_*_fpr`、シャドー IN/OUT ペア効果量解析由来の `shadow_pair_global_permutation_pvalue` / `shadow_pair_num_significant_fdr` を格納する。
+metrics には ROC 指標・`attack_score` / `attack_fraction` に加えて、`target_train_accs` / `target_test_accs` / `target_acc_gaps`、`shadow_train_accs` / `shadow_test_accs` / `shadow_acc_gaps`、`membership_scorer` / `membership_score_scale`、`shadow_fraction_sweep` / `shadow_in_fractions`（IN シャドーごとの装飾適用率）、スコアラーの diagnostics、`attack_scores_vars`、`all_scores_auc` / `all_scores_tpr_at_*_fpr` / `all_scores_threshold_at_*_fpr`、（K>=2 のみ）`per_fraction_*`（下記）、シャドー IN/OUT ペア効果量解析由来の `shadow_pair_global_permutation_pvalue` / `shadow_pair_num_significant_fdr` を格納する。
+
+`per_fraction_*` metrics（`fraction_sensitivity.per_fraction_metrics`。配列は IN の適用率の降順で、`roc_curve_all_scores_per_fraction.png` のパネル順と同じ）:
+
+| キー | 内容 |
+| ---- | ---- |
+| `per_fraction_fraction` | IN の適用率（`[1.0, 0.9, ..., 0.001]`） |
+| `per_fraction_auc` / `per_fraction_tpr_at_1_fpr` | 各適用率の AUC / TPR@1%FPR |
+| `per_fraction_auc_score` / `per_fraction_tpr_at_1_fpr_score` | 総合スコア（下記）。適用率が 2 点未満なら `null` |
+| `per_fraction_auc_detection_limit` | 限界検出適用割合 `{"0.9": ..., "0.7": ..., "0.5": ...}` |
+| `per_fraction_tpr_at_1_fpr_detection_limit` | 限界検出適用割合 `{"0.05": ..., "0.1": ..., "0.5": ...}` |
+
+- 総合スコア: $\sum_i w_i (v_i - v_{chance}) / ((v_{max} - v_{chance}) \sum_i w_i)$。$v_{chance}$ は AUC で 0.5、TPR@1%FPR で 0.01、$v_{max}=1$。重み $w_i$ は $\ln f$ 軸上の台形則（内点は $(\ln f_{i-1} - \ln f_{i+1})/2$、両端は片側の半区間）。$v_{chance}$ を下回る点は負のまま加算する。
+- 限界検出適用割合: 適用率の高い側から下げていき、初めて値が閾値を下回る（`v < 閾値`）区間で、$\ln f$ 軸上の線形補間により閾値との交点の適用率を求める。最大の適用率で既に閾値未満なら `null`、最後まで閾値以上なら最小の適用率（外挿しない）。
+- `scripts/roc_per_fraction_scores.py` は既存実験の `scores.json` から同じ値を再計算して表示する。
 
 スコアラーの diagnostics:
 
