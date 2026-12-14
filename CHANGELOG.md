@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.3](https://github.com/GoldenPoisonedApple/MIAOS/compare/v0.9.2...v0.9.3) (2026-12-14)
+
+
+### Features
+
+* マイグレーション追加 ([419dc3a](https://github.com/GoldenPoisonedApple/MIAOS/commit/419dc3a9a3f7608e7879feb12dd08167cf68a2e9))
+* 各適応率ごとの指標と総合指標を出力するように ([5f445b9](https://github.com/GoldenPoisonedApple/MIAOS/commit/5f445b972d93fffa111a061726d7a3b611a7e680))
+
 ## [0.9.2](https://github.com/GoldenPoisonedApple/MIAOS/compare/v0.9.1...v0.9.2) (2026-11-23)
 
 
