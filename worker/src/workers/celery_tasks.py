@@ -11,6 +11,7 @@ from celery import Celery
 import src.core.config as cfg
 from src.core.pipeline import run_experiment
 import src.utils.minio_utils as minio_utils
+from src.workers.metrics_payload import other_metrics_dict
 
 from src.server_client import Client
 from src.server_client.models import (
@@ -28,39 +29,10 @@ from src.server_client.api.experiments import (
 
 logger = logging.getLogger(__name__)
 
-# UpdateResultsRequest のトップレベルに載せる metrics キー（それ以外は other_metrics へ）
-TOP_LEVEL_METRIC_KEYS = frozenset({
-    "global_auc",
-    "tpr_at_01_fpr",
-    "tpr_at_1_fpr",
-    "threshold_at_01_fpr",
-    "threshold_at_1_fpr",
-    "total_time_sec",
-})
-
-
-def _json_safe_metric_value(value):
-    """API 送信用に metrics 値を JSON 直列化可能な型へ変換する。"""
-    if value is None:
-        return None
-    if hasattr(value, "item") and callable(value.item):
-        return value.item()
-    if hasattr(value, "tolist") and callable(value.tolist):
-        return value.tolist()
-    if isinstance(value, (list, tuple)):
-        return [_json_safe_metric_value(v) for v in value]
-    if isinstance(value, dict):
-        return {k: _json_safe_metric_value(v) for k, v in value.items()}
-    return value
-
-
 def build_other_metrics(metrics: dict) -> UpdateResultsRequestOtherMetrics:
     """トップレベル以外の metrics を other_metrics として構築する。"""
-    return UpdateResultsRequestOtherMetrics.from_dict({
-        k: _json_safe_metric_value(v)
-        for k, v in metrics.items()
-        if k not in TOP_LEVEL_METRIC_KEYS and v is not None
-    })
+    # キーの振り分けと JSON 直列化は metrics_payload.other_metrics_dict（TOP_LEVEL_METRIC_KEYS）に従う
+    return UpdateResultsRequestOtherMetrics.from_dict(other_metrics_dict(metrics))
 
 
 def _try_claim_experiment(client: Client, experiment_id: int) -> bool:

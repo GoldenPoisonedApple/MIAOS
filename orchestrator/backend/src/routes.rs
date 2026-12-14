@@ -1,5 +1,5 @@
 use axum::{
-  routing::{delete, get, post, put},
+  routing::{delete, get, patch, post, put},
   Router,
 };
 use utoipa::OpenApi;
@@ -8,8 +8,8 @@ use utoipa_swagger_ui::SwaggerUi;
 use crate::state::{AppState, HealthState};
 
 use crate::handlers::experiment::{
-  claim_experiment, create_experiment, delete_experiment, delete_task, get_all_experiments,
-  get_all_tasks, reflect_experiment_results, rerun_experiment,
+  append_other_metrics, claim_experiment, create_experiment, delete_experiment, delete_task,
+  get_all_experiments, get_all_tasks, reflect_experiment_results, rerun_experiment,
 };
 use crate::handlers::file::get_file;
 use crate::handlers::filter::{delete_filter, list_filters, upload_filter};
@@ -26,6 +26,7 @@ use crate::handlers::health::{liveness, readiness};
 		crate::handlers::experiment::delete_task,
 		crate::handlers::experiment::claim_experiment,
 		crate::handlers::experiment::rerun_experiment,
+		crate::handlers::experiment::append_other_metrics,
 		crate::handlers::file::get_file,
 		crate::handlers::filter::list_filters,
 		crate::handlers::filter::upload_filter,
@@ -36,6 +37,7 @@ use crate::handlers::health::{liveness, readiness};
 			crate::dto::experiment::CreateExperimentRequest,
 			crate::dto::experiment::UpdateResultsRequest,
 			crate::dto::experiment::ClaimExperimentRequest,
+			crate::dto::experiment::AppendOtherMetricsRequest,
 			crate::dto::experiment::ExperimentPageResponse,
 			crate::dto::watermark::WatermarkConfig,
 			crate::dto::filter::FilterSummary,
@@ -69,6 +71,10 @@ pub fn app_routes(app_state: AppState, health_state: HealthState) -> Router {
     )
     .route("/api/experiments/claim", put(claim_experiment))
     .route("/api/experiments/{id}/rerun", post(rerun_experiment))
+    .route(
+      "/api/experiments/{id}/other_metrics",
+      patch(append_other_metrics),
+    )
     .route("/api/experiments/{id}", delete(delete_experiment))
     .route("/api/tasks", get(get_all_tasks))
     .route("/api/tasks/{id}", delete(delete_task))

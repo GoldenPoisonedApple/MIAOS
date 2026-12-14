@@ -60,6 +60,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/experiments/{id}/other_metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * その他のメトリクスの追記
+         *     完了済み(SUCCEEDED)の実験にのみ、既存キーと重複しないメトリクスを追記できる
+         */
+        patch: operations["append_other_metrics"];
+        trace?: never;
+    };
     "/api/experiments/{id}/rerun": {
         parameters: {
             query?: never;
@@ -167,6 +187,14 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * @description その他のメトリクスの追記リクエスト
+         *     既存キーと重複するメトリクスは追記できない
+         */
+        AppendOtherMetricsRequest: {
+            /** @description 追記するメトリクス */
+            other_metrics: Record<string, never>;
+        };
         /** @description 処理取得の報告リクエスト */
         ClaimExperimentRequest: {
             /**
@@ -678,6 +706,54 @@ export interface operations {
                 content: {
                     "text/plain": number;
                 };
+            };
+            /** @description サーバー内部エラー */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    append_other_metrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description メトリクスを追記する実験のID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppendOtherMetricsRequest"];
+            };
+        };
+        responses: {
+            /** @description メトリクスが正常に追記された */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Model"];
+                };
+            };
+            /** @description 指定された実験が見つからない */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description SUCCEEDED ではない、または既存のメトリクスとキーが重複している */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description サーバー内部エラー */
             500: {

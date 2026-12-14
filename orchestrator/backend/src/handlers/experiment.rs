@@ -4,7 +4,8 @@ use uuid::Uuid;
 
 use crate::dto::experiment::UpdateResultsRequest;
 use crate::dto::experiment::{
-  ClaimExperimentRequest, CreateExperimentRequest, ExperimentPageResponse, ListExperimentsQuery,
+  AppendOtherMetricsRequest, ClaimExperimentRequest, CreateExperimentRequest,
+  ExperimentPageResponse, ListExperimentsQuery,
 };
 use crate::entities::experiment::Model;
 use crate::entities::task::Task;
@@ -50,6 +51,32 @@ pub async fn reflect_experiment_results(
   Json(request): Json<UpdateResultsRequest>,
 ) -> Result<Json<Model>, ServerError> {
   let experiment = service.reflect_experiment_results(request).await?;
+  Ok(Json(experiment))
+}
+
+/// その他のメトリクスの追記
+/// 完了済み(SUCCEEDED)の実験にのみ、既存キーと重複しないメトリクスを追記できる
+#[utoipa::path(
+	patch,
+	path = "/api/experiments/{id}/other_metrics",
+	params(
+		("id" = i64, Path, description = "メトリクスを追記する実験のID")
+	),
+	request_body = AppendOtherMetricsRequest,
+	responses(
+		(status = 200, description = "メトリクスが正常に追記された", body = Model),
+		(status = 404, description = "指定された実験が見つからない"),
+		(status = 409, description = "SUCCEEDED ではない、または既存のメトリクスとキーが重複している"),
+		(status = 500, description = "サーバー内部エラー")
+	),
+	tag = "Experiments"
+)]
+pub async fn append_other_metrics(
+  State(service): State<Arc<ExperimentService<ExperimentRepository, TaskRepository>>>,
+  Path(id): Path<i64>,
+  Json(request): Json<AppendOtherMetricsRequest>,
+) -> Result<Json<Model>, ServerError> {
+  let experiment = service.append_other_metrics(id, request).await?;
   Ok(Json(experiment))
 }
 

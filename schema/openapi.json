@@ -211,6 +211,58 @@
         }
       }
     },
+    "/api/experiments/{id}/other_metrics": {
+      "patch": {
+        "tags": [
+          "Experiments"
+        ],
+        "summary": "その他のメトリクスの追記\n完了済み(SUCCEEDED)の実験にのみ、既存キーと重複しないメトリクスを追記できる",
+        "operationId": "append_other_metrics",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "メトリクスを追記する実験のID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppendOtherMetricsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "メトリクスが正常に追記された",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Model"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "指定された実験が見つからない"
+          },
+          "409": {
+            "description": "SUCCEEDED ではない、または既存のメトリクスとキーが重複している"
+          },
+          "500": {
+            "description": "サーバー内部エラー"
+          }
+        }
+      }
+    },
     "/api/experiments/{id}/rerun": {
       "post": {
         "tags": [
@@ -461,6 +513,19 @@
   },
   "components": {
     "schemas": {
+      "AppendOtherMetricsRequest": {
+        "type": "object",
+        "description": "その他のメトリクスの追記リクエスト\n既存キーと重複するメトリクスは追記できない",
+        "required": [
+          "other_metrics"
+        ],
+        "properties": {
+          "other_metrics": {
+            "type": "object",
+            "description": "追記するメトリクス"
+          }
+        }
+      },
       "ClaimExperimentRequest": {
         "type": "object",
         "description": "処理取得の報告リクエスト",

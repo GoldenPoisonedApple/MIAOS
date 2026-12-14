@@ -1,7 +1,7 @@
 use sea_orm::entity::prelude::*;
 use sea_orm::ActiveValue::{Set, Unchanged};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 use time::OffsetDateTime;
 use utoipa::ToSchema;
 
@@ -39,6 +39,13 @@ impl ExperimentStatus {
     // RunningからSucceededまたはFailedへの遷移のみ可能
     matches!(self, ExperimentStatus::Running)
       && matches!(next, ExperimentStatus::Succeeded | ExperimentStatus::Failed)
+  }
+
+  /// メトリクスの追記が可能かどうか
+  /// * 戻り値: bool - メトリクスの追記が可能かどうか
+  pub fn can_append_metrics(&self) -> bool {
+    // 結果が確定しているSucceededのみ
+    matches!(self, ExperimentStatus::Succeeded)
   }
 }
 
@@ -215,6 +222,40 @@ impl Model {
     }
     self.status = ExperimentStatus::Running;
     self.worker_name = Some(claim.worker_name);
+
+    Ok(())
+  }
+
+  /// その他のメトリクスを追記する
+  /// 既存の結果は書き換えない: 既存キーと1つでも重複すれば何も反映せずにエラーとする
+  pub fn append_other_metrics(&mut self, metrics: Map<String, Value>) -> Result<(), ServerError> {
+    // 状態遷移ルールブロッキング
+    if !self.status.can_append_metrics() {
+      return Err(ServerError::Conflict(format!(
+        "メトリクスの追記が可能ではありません: {:?}",
+        self.status
+      )));
+    }
+    // 既存の結果を上書きしない
+    if let Some(Value::Object(existing)) = &self.other_metrics {
+      let duplicated: Vec<&String> = metrics
+        .keys()
+        .filter(|k| existing.contains_key(*k))
+        .collect();
+      if !duplicated.is_empty() {
+        return Err(ServerError::Conflict(format!(
+          "既に存在するメトリクスです: {:?}",
+          duplicated
+        )));
+      }
+    }
+    // 未設定・非オブジェクトは空として扱う
+    let mut merged = match self.other_metrics.take() {
+      Some(Value::Object(existing)) => existing,
+      _ => Map::new(),
+    };
+    merged.extend(metrics);
+    self.other_metrics = Some(Value::Object(merged));
 
     Ok(())
   }
@@ -396,6 +437,78 @@ mod tests {
     assert_eq!(experiment.status, ExperimentStatus::Waiting);
     assert!(experiment.worker_name.is_none());
     assert!(experiment.error_message.is_none());
+  }
+
+  /// メトリクス追記用の値
+  fn metrics_map(value: serde_json::Value) -> Map<String, Value> {
+    value.as_object().cloned().unwrap()
+  }
+
+  /// メトリクス追記: 既存のメトリクスを保ったまま追記されること
+  #[test]
+  fn test_append_other_metrics() {
+    // Arrange
+    let mut experiment = create_model();
+    experiment.status = ExperimentStatus::Succeeded;
+    experiment.other_metrics = Some(serde_json::json!({"attack_score": [0.1]}));
+    // Act
+    experiment
+      .append_other_metrics(metrics_map(serde_json::json!({"per_fraction_auc": [0.9]})))
+      .unwrap();
+    // Assert
+    assert_eq!(
+      experiment.other_metrics,
+      Some(serde_json::json!({"attack_score": [0.1], "per_fraction_auc": [0.9]}))
+    );
+  }
+
+  /// メトリクス追記: 未設定のメトリクスにも追記されること
+  #[test]
+  fn test_append_other_metrics_to_none() {
+    // Arrange
+    let mut experiment = create_model();
+    experiment.status = ExperimentStatus::Succeeded;
+    // Act
+    experiment
+      .append_other_metrics(metrics_map(serde_json::json!({"per_fraction_auc": [0.9]})))
+      .unwrap();
+    // Assert
+    assert_eq!(
+      experiment.other_metrics,
+      Some(serde_json::json!({"per_fraction_auc": [0.9]}))
+    );
+  }
+
+  /// メトリクス追記失敗: Succeeded 以外
+  #[test]
+  fn test_append_other_metrics_with_running_status() {
+    // Arrange
+    let mut experiment = create_model();
+    experiment.status = ExperimentStatus::Running;
+    // Act
+    let result =
+      experiment.append_other_metrics(metrics_map(serde_json::json!({"per_fraction_auc": [0.9]})));
+    // Assert
+    assert!(matches!(result.unwrap_err(), ServerError::Conflict(_)));
+    assert!(experiment.other_metrics.is_none());
+  }
+
+  /// メトリクス追記失敗: 既存キーと重複する場合は何も反映されないこと
+  #[test]
+  fn test_append_other_metrics_with_duplicated_key() {
+    // Arrange
+    let mut experiment = create_model();
+    experiment.status = ExperimentStatus::Succeeded;
+    let original = serde_json::json!({"per_fraction_auc": [0.5]});
+    experiment.other_metrics = Some(original.clone());
+    // Act
+    let result = experiment.append_other_metrics(metrics_map(serde_json::json!({
+      "per_fraction_auc": [0.9],
+      "per_fraction_tpr_at_1_fpr": [0.1],
+    })));
+    // Assert
+    assert!(matches!(result.unwrap_err(), ServerError::Conflict(_)));
+    assert_eq!(experiment.other_metrics, Some(original));
   }
 
   /// 報告失敗

@@ -16,6 +16,10 @@ from src.attacks.analysis.attack_score_distribution import (
 	TargetScoreEntry,
 	analyze_attack_score_distribution,
 )
+from src.attacks.analysis.fraction_sensitivity import (
+	compute_roc_per_fraction,
+	per_fraction_metrics,
+)
 from src.attacks.analysis.roc_per_fraction import plot_roc_per_fraction
 from src.attacks.analysis.shadow_pair_effect_analysis import analyze_shadow_pair_effects
 from src.attacks.analysis.svm_decision_analysis import analyze_svm_decision
@@ -599,10 +603,20 @@ class LF_MIA(MIA_Attack):
 		})
 
 	# 適用率ごとの K 枚分のスコアでの ROC（3x4 パネル。K>=2 のみ）
+	# 各適用率の AUC / TPR@1%FPR と、その総合スコア・限界検出適用割合を metrics に格納する
 	def _output_roc_per_fraction(self, entries: list[TargetScoreEntry]) -> None:
+		result = compute_roc_per_fraction(entries)
+		if result is None:
+			return
 		roc_plot_path = os.path.join(self.MODEL_SAVE_DIR, "roc_curve_all_scores_per_fraction.png")
-		if plot_roc_per_fraction(entries, roc_plot_path):
-			self.logger.info(f"Saved per-fraction all-scores ROC curve plot to: {roc_plot_path}")
+		plot_roc_per_fraction(result, roc_plot_path)
+		self.logger.info(f"Saved per-fraction all-scores ROC curve plot to: {roc_plot_path}")
+
+		per_fraction = per_fraction_metrics(result)
+		self.logger.info("--- Results (per-fraction all per-image scores) ---")
+		for key, value in per_fraction.items():
+			self.logger.info(f"{key}: {value}")
+		self.metrics.update(per_fraction)
 
 	# モデルの総合評価 オーバーライド
 	def comprehensive_evaluate(self, scores: list[float], trues: list[float]):

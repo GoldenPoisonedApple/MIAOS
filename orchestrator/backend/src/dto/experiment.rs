@@ -1,6 +1,6 @@
 use sea_orm::Set;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 use utoipa::{IntoParams, ToSchema};
 
 use crate::config::default::*;
@@ -177,6 +177,15 @@ pub struct UpdateResultsRequest {
   pub status: ExperimentStatus,
   /// エラーメッセージ
   pub error_message: Option<String>,
+}
+
+/// その他のメトリクスの追記リクエスト
+/// 既存キーと重複するメトリクスは追記できない
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct AppendOtherMetricsRequest {
+  /// 追記するメトリクス
+  #[schema(value_type = Object)]
+  pub other_metrics: Map<String, Value>,
 }
 
 /// 処理取得の報告リクエスト

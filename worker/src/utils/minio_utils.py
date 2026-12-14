@@ -53,6 +53,34 @@ def download_filter(filter_id: str) -> str:
     return local_path
 
 
+def download_result_file(experiment_id: int, relative_path: str) -> str:
+    """
+    MinIO の results/{experiment_id}/{relative_path} の 1 ファイルだけをローカルキャッシュにダウンロードする。
+    download_model_dir と同じキャッシュ配置で、モデル重みなど他のファイルは取得しない。
+    戻り値としてローカルの絶対パスを返す。
+    """
+    remote_key = f"{_results_remote_prefix(experiment_id)}{relative_path}"
+    local_path = os.path.join(
+        cfg.LOCAL_CACHE_DIR, RESULTS_PREFIX, str(experiment_id), relative_path
+    )
+    os.makedirs(os.path.dirname(local_path), exist_ok=True)
+
+    s3 = get_s3_client()
+    # ファイルの存在とサイズが一致すればダウンロードをスキップする(download_filter と同じ簡易判定)
+    if os.path.isfile(local_path):
+        try:
+            head = s3.head_object(Bucket=cfg._MINIO_BUCKET_NAME, Key=remote_key)
+            if os.path.getsize(local_path) == head["ContentLength"]:
+                print(f"[{cfg.PC_NAME}] Cached: {remote_key}")
+                return local_path
+        except Exception:
+            pass
+
+    print(f"[{cfg.PC_NAME}] Downloading: {remote_key} -> {local_path}")
+    s3.download_file(cfg._MINIO_BUCKET_NAME, remote_key, local_path)
+    return local_path
+
+
 def download_model_dir(experiment_id: int) -> str:
     """
     MinIOから results/{experiment_id}/ 配下のファイルをローカルキャッシュにダウンロードする。
